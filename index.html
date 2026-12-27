@@ -1431,10 +1431,12 @@ function guess(s, i){ if (!onFlag(s)) return { ok:false };
   i=i|0; if (i<0 || i>3 || s.out.includes(i)) return { ok:false };
   const c=s.flag.choices[i];
   if (c===s.flag.answer){ endFlag(s, true, 'named'); return { ok:true, right:true }; }
-  s.out.push(i); s.misses++; s.lives--;
+  /* free play (26 Dec 2026): the first wrong pick of a run opens two plates but costs no heart */
+  const free = s.easy && !s.again; if (free) s.again=true;
+  s.out.push(i); s.misses++; if (!free) s.lives--;
   if (s.lives<=0){ endFlag(s, false, 'lives'); return { ok:true, wrong:true, over:true }; }
   openTile(s); openTile(s);
-  say(s, 'Not '+name(c)+' — two more plates open', 1800);
+  say(s, free ? 'Not '+name(c)+'. First slip is free: two more plates open' : 'Not '+name(c)+' — two more plates open', free ? 3200 : 1800);
   return { ok:true, wrong:true }; }
 function next(s){ if (s.phase==='play' && s.beat==='clear'){ s.beatT=0; return { ok:true }; } return { ok:false }; }
 
@@ -1494,7 +1496,8 @@ if(!HEADLESS){
   const SS=2; cv.width=RUN.w*SS; cv.height=RUN.h*SS; ctx.setTransform(SS,0,0,SS,0,0);
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* EVERY fresh run is dealt from today's seed (the seed layer is in <head>) */
-  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(); }
+  /* a free run is marked easy (26 Dec 2026): only it gets the kinder start. A paid run, and a restart in the middle of one, never does */
+  function freshRun(paid){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} const r=newRun(); if(!paid && !document.body.classList.contains('mode-paid')) r.easy=true; return r; }
   let s=freshRun(), active=true, prevPhase='play';
   /* the layout */
   const FL={ x:40, y:RUN.top+40, w:560, h:420 }, TW=FL.w/COLS, TH=FL.h/ROWS;
@@ -1664,8 +1667,8 @@ if(!HEADLESS){
   if (rb) rb.addEventListener('click', ()=>{ if (inBeatNow()){ next(s); return; } if (canAct()) doReveal(); });
 
   // ---- engine contract (Paid layer arms/observes a run) ----
-  function startRun(){ s=freshRun(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
-  function idleForPaid(){ s=freshRun(); active=false; }
+  function startRun(){ s=freshRun(true); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
+  function idleForPaid(){ s=freshRun(true); active=false; }
   function resumeFree(){ s=freshRun(); active=true; prevPhase='play'; overO.classList.remove('show'); }
   window.FLAGBOTEngine = { start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s, shareResult, shareSecrets };
   function endRun(){ active=false; syncHUD();
